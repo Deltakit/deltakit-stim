@@ -323,6 +323,37 @@ TEST_EACH_WORD_SIZE_W(FrameSimulatorLeakage, target_will_be_relaxed_and_control_
     }
 })
 
+// Regression test for https://github.com/Deltakit/deltakit-stim/issues/57: a scheduled mobility event that lands on
+// a shot where the partner is already leaked must not stop mobility for the remaining shots.
+TEST_EACH_WORD_SIZE_W(FrameSimulatorLeakage, leakage_mobility_continues_after_event_finds_partner_leaked, {
+    for (const auto &gate : leakage_transporting_gate_names()) {
+        SCOPED_TRACE(std::string("gate=") + gate);
+        for (int direction = 0; direction < 2; ++direction) {
+            SCOPED_TRACE(direction ? "target to control" : "control to target");
+            const uint32_t src = direction, dst = 1 - direction;
+            const std::string args = direction ? "(0.0, 0.0, 0.0, 0.3)" : "(0.0, 0.0, 0.3, 0.0)";
+            const std::string circuit_str = "LEAKAGE(1.0) " + std::to_string(src) + "\nLEAKAGE(0.01) " +
+                                            std::to_string(dst) + "\n" + gate + args + " 0 1\n";
+            const auto circuit = Circuit(circuit_str.c_str());
+            const auto circuit_stats = circuit.compute_stats();
+            FrameSimulator<W> frame_sim(circuit_stats, FrameSimulatorMode::STORE_DETECTIONS_TO_MEMORY, 0, std::mt19937_64(0));
+            const size_t n = 10'000;
+            frame_sim.configure_for(circuit_stats, FrameSimulatorMode::STORE_DETECTIONS_TO_MEMORY, n);
+            frame_sim.do_circuit(circuit);
+
+            // Shots where both qubits are leaked afterwards are mostly the pre-leaked destinations, so count moves
+            // among shots where exactly one qubit is leaked: mobility moved it with probability 0.3.
+            size_t num_moved = 0, num_single = 0;
+            for (size_t shot = 0; shot < n; ++shot) {
+                bool s = frame_sim.leakage_table[src][shot], d = frame_sim.leakage_table[dst][shot];
+                num_single += s != d;
+                num_moved += d && !s;
+            }
+            EXPECT_NEAR(0.3, (double)num_moved / num_single, 0.03);
+        }
+    }
+})
+
 TEST_EACH_WORD_SIZE_W(FrameSimulatorLeakage, test_relaxation_channel, {
     const auto circuit = Circuit(R"CIRCUIT(
         LEAKAGE(0.6) 0 1 2 3 4 5 6 7 8 9 10 11

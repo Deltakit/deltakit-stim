@@ -507,9 +507,13 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
             }
             // Implements leakage mobility from control to target iff the target is unleaked. Leaks the target
             // at a given shot and relaxes the control given p_mobility_cont_tar
-            if (num_hits_cont_tar == cont_tar_mobility_step && not leakage_table[t][leakage_event]) {
-                leakage_table[t][leakage_event] = true;
-                leakage_table[c][leakage_event] = false;
+            // The scheduled event is consumed even when the partner is already leaked, otherwise the step
+            // falls behind the hit counter and mobility stops for the rest of the instruction.
+            if (num_hits_cont_tar == cont_tar_mobility_step) {
+                if (not leakage_table[t][leakage_event]) {
+                    leakage_table[t][leakage_event] = true;
+                    leakage_table[c][leakage_event] = false;
+                }
                 cont_tar_mobility_step = p_mobility_cont_tar_skipper.next(rng);
             }
 
@@ -537,9 +541,13 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
             }
             // Implements leakage mobility from target to control iff the control is unleaked. Leaks the control
             // at a given shot and relaxes the target given p_mobility_tar_cont
-            if (num_hits_tar_cont == tar_cont_mobility_step && not leakage_table[c][leakage_event]) {
-                leakage_table[c][leakage_event] = true;
-                leakage_table[t][leakage_event] = false;
+            // The scheduled event is consumed even when the partner is already leaked, otherwise the step
+            // falls behind the hit counter and mobility stops for the rest of the instruction.
+            if (num_hits_tar_cont == tar_cont_mobility_step) {
+                if (not leakage_table[c][leakage_event]) {
+                    leakage_table[c][leakage_event] = true;
+                    leakage_table[t][leakage_event] = false;
+                }
                 tar_cont_mobility_step = p_mobility_tar_cont_skipper.next(rng);
             }
 
