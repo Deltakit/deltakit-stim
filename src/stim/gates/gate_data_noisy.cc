@@ -202,7 +202,9 @@ of leakage is implemented through this channel.
 Leakage events are recorded and tracked so that the influence of leaked
 qubits on unleaked qubits across time and space can be accounted for.
 For example, if qubit 3 leaks and then a CX is performed on qubit 3 and 4,
-qubit 4 will also be fully depolarised
+qubit 4 will also be fully depolarised. Two qubit gates that transport
+leakage (CX, CY, CZ, SQRT_XX, SQRT_XX_DAG) can replace that depolarisation
+with a configured Pauli channel on qubit 4: see their ten argument form.
 
 All leakage introduced by the leakage channel is undone by reset gates.
 That is, reset returns qubits to the computational subspace.

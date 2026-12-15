@@ -48,12 +48,17 @@ constexpr uint8_t ARG_COUNT_SYGIL_ANY = uint8_t{0xFF};
 /// a noiseless result whereas 1 parens argument is a noisy result.
 constexpr uint8_t ARG_COUNT_SYGIL_ZERO_OR_ONE = uint8_t{0xFE};
 
-/// Used for gates' argument count to indicate that a gate takes 0 parens arguments or 2
-/// parens argument. This is relevant to gates where leakage transport is possible. In
-/// this case 0 parens arguments means no leakage transport while 4 arguments offer
-/// the possibility to specify both leakage spreading asymmetrically and asymmetric leakage
-/// mobility as separate probabilities
-constexpr uint8_t ARG_COUNT_SYGIL_ZERO_OR_FOUR = uint8_t{0xFD};
+/// Used for gates' argument count to indicate that a gate takes 0, 4 or 10 parens arguments.
+/// This is relevant to gates where leakage transport is possible.
+///
+/// 0 arguments: no leakage transport. A leaked qubit fully depolarizes its partner.
+/// 4 arguments: asymmetric leakage spreading and asymmetric leakage mobility, as separate
+///     probabilities. A leaked qubit fully depolarizes its partner.
+/// 10 arguments: the 4 transport probabilities, followed by the Pauli channel (px, py, pz)
+///     applied to the target when the control is leaked, followed by the Pauli channel
+///     (px, py, pz) applied to the control when the target is leaked. See
+///     `stim::LeakageTransportArgs`.
+constexpr uint8_t ARG_COUNT_SYGIL_ZERO_FOUR_OR_TEN = uint8_t{0xFD};
 
 constexpr inline uint16_t gate_name_to_hash(std::string_view text) {
     // HACK: A collision is considered to be an error.

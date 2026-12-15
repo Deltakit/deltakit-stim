@@ -50,6 +50,11 @@ struct FrameSimulator {
     simd_bit_table<W> x_table;         // x_table[q][k] is whether or not there's an X error on qubit q in instance k.
     simd_bit_table<W> z_table;         // z_table[q][k] is whether or not there's a Z error on qubit q in instance k.
     simd_bit_table<W> leakage_table;  // leakage_table[q][k] is whether or not qubit q in instance k is leaked at a given point in time.
+    // leakage_exposed_table[q][k] is whether or not the Pauli frame of leaked qubit q in instance k has acted on a
+    // partner qubit, through a gate with a configured partner channel, since that frame was last randomized. Such a
+    // frame is correlated with errors on other qubits, so it is randomized again before it can be observed (when
+    // the qubit is measured or returns to the computational subspace).
+    simd_bit_table<W> leakage_exposed_table;
     MeasureRecordBatch<W> m_record;    // The measurement record.
     MeasureRecordBatch<W> det_record;  // Detection event record.
     simd_bit_table<W> obs_record;      // Accumulating observable flip record.
@@ -159,8 +164,10 @@ struct FrameSimulator {
     void single_cx(uint32_t c, uint32_t t);
     void single_cy(uint32_t c, uint32_t t);
 
-    void propagate_leakage(const uint32_t c, const uint32_t t, const float p_spread_cont_tar, const float p_spread_tar_cont,
-        const float p_mobility_cont_tar, const float p_mobility_tar_cont);
+    void propagate_leakage(const uint32_t c, const uint32_t t, const LeakageTransportArgs &leak_args);
+    /// Randomizes the frame of a qubit in the shots where it is leaked and its frame is marked as exposed in
+    /// `leakage_exposed_table`, and clears the marks. Uses no entropy when there are no marks.
+    void refresh_exposed_leaked_frame(size_t q);
 
 };
 

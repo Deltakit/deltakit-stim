@@ -347,6 +347,7 @@ void ErrorAnalyzer::undo_TWO_QUBIT_GATE_LEAKAGE_ERROR(const CircuitInstruction &
     if (!accumulate_errors) {
         return;
     }
+    const auto leak_args = LeakageTransportArgs::from(inst);
 
     for (size_t k = inst.targets.size() - 2; k + 2 != 0; k -= 2) {
         auto c = inst.targets[k];
@@ -360,18 +361,72 @@ void ErrorAnalyzer::undo_TWO_QUBIT_GATE_LEAKAGE_ERROR(const CircuitInstruction &
             for (const auto tar : {cd, td}) {
                 if (!tracker.l_data[tar].lh_rec_bits.empty() && tracker.l_data[tar].total_pL > 0) {
                     const auto &[l_her_bits, tot_pL, rev_dec] = tracker.l_data[tar];
-                    double pL = depolarize1_probability_to_independent_per_channel_probability(
-                        MAXIMALLY_MIXED_P * (rev_dec / tot_pL));
-                    if (pL > MAXIMALLY_MIXED_P) {
-                        throw std::invalid_argument("Can't analyze over-mixing DEPOLARIZE1 errors (probability > 3/4).");
-                    }
                     const uint32_t depol_candidate = tar == cd ? td : cd;
+                    if (!leak_args.custom_partner_channel) {
+                        double pL = depolarize1_probability_to_independent_per_channel_probability(
+                            MAXIMALLY_MIXED_P * (rev_dec / tot_pL));
+                        if (pL > MAXIMALLY_MIXED_P) {
+                            throw std::invalid_argument(
+                                "Can't analyze over-mixing DEPOLARIZE1 errors (probability > 3/4).");
+                        }
+                        add_error_combinations<3>(
+                            {0, 0, 0, 0, 0, pL, pL, pL},
+                            {tracker.xs[depol_candidate].range(),
+                             tracker.zs[depol_candidate].range(),
+                             l_her_bits.range()},
+                            false,
+                            inst.tag,
+                            true);
+                        continue;
+                    }
+
+                    // Probability that the qubit was already leaked when this gate happened, given that
+                    // its herald fires.
+                    const double p_leaked = std::min(1.0, (double)rev_dec / (double)tot_pL);
+                    if (p_leaked <= 0) {
+                        continue;
+                    }
+
+                    // The configured Pauli channel on the partner of the leaked qubit.
+                    const auto &xyz = tar == cd ? leak_args.target_xyz_given_leaked_control
+                                                : leak_args.control_xyz_given_leaked_target;
+                    const std::array<double, 3> disjoint{p_leaked * xyz[0], p_leaked * xyz[1], p_leaked * xyz[2]};
+                    if (disjoint[0] > 0 || disjoint[1] > 0 || disjoint[2] > 0) {
+                        double ix;
+                        double iy;
+                        double iz;
+                        bool is_independent = try_disjoint_to_independent_xyz_errors_approx(
+                            disjoint[0], disjoint[1], disjoint[2], &ix, &iy, &iz);
+                        if (!is_independent) {
+                            check_can_approximate_disjoint(
+                                "a leakage transporting gate's Pauli channel on the partner of a leaked qubit",
+                                disjoint,
+                                true);
+                            ix = disjoint[0];
+                            iy = disjoint[1];
+                            iz = disjoint[2];
+                        }
+                        // A Z error flips what's X-sensitive (basis 0), an X error what's Z-sensitive (basis 1).
+                        add_error_combinations<3>(
+                            {0, 0, 0, 0, 0, iz, ix, iy},
+                            {tracker.xs[depol_candidate].range(),
+                             tracker.zs[depol_candidate].range(),
+                             l_her_bits.range()},
+                            !is_independent,
+                            inst.tag,
+                            true);
+                    }
+
+                    // The leaked qubit itself is dephased along the Pauli axis it contributes to the gate.
+                    const uint8_t axis_xz = tar == cd ? leak_args.control_axis_xz : leak_args.target_axis_xz;
+                    std::array<double, 8> dephasing{};
+                    dephasing[4 | ((axis_xz & 2) ? 1 : 0) | ((axis_xz & 1) ? 2 : 0)] = 0.5 * p_leaked;
                     add_error_combinations<3>(
-                        {0, 0, 0, 0, 0, pL, pL, pL},
-                        {tracker.xs[depol_candidate].range(), tracker.zs[depol_candidate].range(), l_her_bits.range()},
+                        dephasing,
+                        {tracker.xs[tar].range(), tracker.zs[tar].range(), l_her_bits.range()},
                         false,
                         inst.tag,
-			true);
+                        true);
                 }
             }
         }

@@ -157,11 +157,29 @@ void CircuitInstruction::validate() const {
                 "Gate " + std::string(gate.name) + " was given " + std::to_string(args.size()) + " parens arguments (" +
                 comma_sep(args).str() + ") but takes 0 or 1 parens arguments.");
         }
-    } else if (gate.arg_count == ARG_COUNT_SYGIL_ZERO_OR_FOUR) {
-        if (args.size() != 0 && args.size() != 4) {
+    } else if (gate.arg_count == ARG_COUNT_SYGIL_ZERO_FOUR_OR_TEN) {
+        if (args.size() != 0 && args.size() != 4 && args.size() != 10) {
             throw std::invalid_argument(
                 "Gate " + std::string(gate.name) + " was given " + std::to_string(args.size()) + " parens arguments (" +
-                comma_sep(args).str() + ") but takes 0 or 4 parens arguments.");
+                comma_sep(args).str() + ") but takes 0, 4 or 10 parens arguments.");
+        }
+        if (args.size() == 10) {
+            for (const auto p : args) {
+                if (!(p >= 0 && p <= 1)) {
+                    throw std::invalid_argument(
+                        "Gate " + std::string(gate.name) +
+                        " only takes probability arguments when given 10 parens arguments, but one of its arguments (" +
+                        comma_sep(args).str() + ") wasn't a probability.");
+                }
+            }
+            for (size_t k = 4; k < 10; k += 3) {
+                if (args[k] + args[k + 1] + args[k + 2] > 1.0000001) {
+                    throw std::invalid_argument(
+                        "The disjoint Pauli probabilities (" + std::to_string(args[k]) + ", " +
+                        std::to_string(args[k + 1]) + ", " + std::to_string(args[k + 2]) + ") that gate " +
+                        std::string(gate.name) + " applies to the partner of a leaked qubit sum to more than 1.");
+                }
+            }
         }
     } else if (args.size() != gate.arg_count && gate.arg_count != ARG_COUNT_SYGIL_ANY) {
         throw std::invalid_argument(

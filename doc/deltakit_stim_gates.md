@@ -1654,7 +1654,19 @@ control with a `sweep` target like sweep[3].
 
 Parens Arguments:
 
-    This instruction takes no parens arguments.
+    Zero, four or ten arguments. They only take effect in shots where one of the
+    two qubits is leaked.
+
+    Four arguments: the probabilities of leakage spreading from control to
+    target, spreading from target to control, mobility from control to target,
+    and mobility from target to control.
+
+    Ten arguments: the four above, then the disjoint Pauli probabilities
+    (px, py, pz) applied to the target when the control is leaked, then the
+    disjoint Pauli probabilities (px, py, pz) applied to the control when the
+    target is leaked.
+
+    With zero or four arguments, a leaked qubit fully depolarizes its partner.
 
 Targets:
 
@@ -1687,6 +1699,26 @@ Example:
     #   target -> control, meaning our control would be "re-leaked".
     # Note: leakage can be introduced into a circuit via the LEAKAGE channel.
     CX(0.01, 0.02, 0.03, 0.04) 2 5
+
+    # Perform CX 2 5 with the same leakage transport, and with a configured error
+    # on the partner of a leaked qubit instead of full depolarization. The six extra
+    # arguments are two disjoint Pauli channels (px, py, pz):
+    #  * (0.3, 0, 0): if qubit 2 (the control) is leaked, apply X to qubit 5 with
+    #    30% probability.
+    #  * (0, 0, 0.1): if qubit 5 (the target) is leaked, apply Z to qubit 2 with
+    #    10% probability.
+    # In this form the leaked qubit is also dephased along the Pauli axis it
+    # contributes to the gate (Z for the control, X for the target). It then acts
+    # on its partner as a classical random bit instead of coherently completing the
+    # gate: stabilizers it belonged to behave as if measured without it.
+    # Its own measurement result stays random, and independent of its partners.
+    # Note: the gate itself still runs on the leaked qubit's Pauli frame, so a
+    #   partner that meets a leaked qubit once still gets the gate's own Pauli
+    #   (X on the target, Z on the control) half the time. The configured
+    #   channel is applied on top of that.
+    # Note: passing (0.25, 0.25, 0.25) for both channels gives the same distribution
+    #   as the zero and four argument forms.
+    CX(0.01, 0.02, 0.03, 0.04, 0.3, 0, 0, 0, 0, 0.1) 2 5
 
     # Bit flip qubit 6 if the most recent measurement result was TRUE.
     CX rec[-1] 6
@@ -1797,7 +1829,19 @@ control with a `sweep` target like sweep[3].
 
 Parens Arguments:
 
-    This instruction takes no parens arguments.
+    Zero, four or ten arguments. They only take effect in shots where one of the
+    two qubits is leaked.
+
+    Four arguments: the probabilities of leakage spreading from control to
+    target, spreading from target to control, mobility from control to target,
+    and mobility from target to control.
+
+    Ten arguments: the four above, then the disjoint Pauli probabilities
+    (px, py, pz) applied to the target when the control is leaked, then the
+    disjoint Pauli probabilities (px, py, pz) applied to the control when the
+    target is leaked.
+
+    With zero or four arguments, a leaked qubit fully depolarizes its partner.
 
 Targets:
 
@@ -1830,6 +1874,26 @@ Example:
     #   target -> control, meaning our control would be "re-leaked".
     # Note: leakage can be introduced into a circuit via the LEAKAGE channel.
     CY(0.01, 0.02, 0.03, 0.04) 2 5
+
+    # Perform CY 2 5 with the same leakage transport, and with a configured error
+    # on the partner of a leaked qubit instead of full depolarization. The six extra
+    # arguments are two disjoint Pauli channels (px, py, pz):
+    #  * (0, 0.3, 0): if qubit 2 (the control) is leaked, apply Y to qubit 5 with
+    #    30% probability.
+    #  * (0, 0, 0.1): if qubit 5 (the target) is leaked, apply Z to qubit 2 with
+    #    10% probability.
+    # In this form the leaked qubit is also dephased along the Pauli axis it
+    # contributes to the gate (Z for the control, Y for the target). It then acts
+    # on its partner as a classical random bit instead of coherently completing the
+    # gate: stabilizers it belonged to behave as if measured without it.
+    # Its own measurement result stays random, and independent of its partners.
+    # Note: the gate itself still runs on the leaked qubit's Pauli frame, so a
+    #   partner that meets a leaked qubit once still gets the gate's own Pauli
+    #   (Y on the target, Z on the control) half the time. The configured
+    #   channel is applied on top of that.
+    # Note: passing (0.25, 0.25, 0.25) for both channels gives the same distribution
+    #   as the zero and four argument forms.
+    CY(0.01, 0.02, 0.03, 0.04, 0, 0.3, 0, 0, 0, 0.1) 2 5
 
     # Apply Y to qubit 6 if the most recent measurement result was TRUE.
     CY rec[-1] 6
@@ -1894,7 +1958,19 @@ with a `sweep` target like sweep[3].
 
 Parens Arguments:
 
-    This instruction takes no parens arguments.
+    Zero, four or ten arguments. They only take effect in shots where one of the
+    two qubits is leaked.
+
+    Four arguments: the probabilities of leakage spreading from control to
+    target, spreading from target to control, mobility from control to target,
+    and mobility from target to control.
+
+    Ten arguments: the four above, then the disjoint Pauli probabilities
+    (px, py, pz) applied to the target when the control is leaked, then the
+    disjoint Pauli probabilities (px, py, pz) applied to the control when the
+    target is leaked.
+
+    With zero or four arguments, a leaked qubit fully depolarizes its partner.
 
 Targets:
 
@@ -1930,6 +2006,26 @@ Example:
     #   target -> control, meaning our control would be "re-leaked".
     # Note: leakage can be introduced into a circuit via the LEAKAGE channel.
     CZ(0.01, 0.02, 0.03, 0.04) 2 5
+
+    # Perform CZ 2 5 with the same leakage transport, and with a configured error
+    # on the partner of a leaked qubit instead of full depolarization. The six extra
+    # arguments are two disjoint Pauli channels (px, py, pz):
+    #  * (0, 0, 0.3): if qubit 2 (the control) is leaked, apply Z to qubit 5 with
+    #    30% probability.
+    #  * (0, 0, 0.1): if qubit 5 (the target) is leaked, apply Z to qubit 2 with
+    #    10% probability.
+    # In this form the leaked qubit is also dephased along the Pauli axis it
+    # contributes to the gate (Z for the control, Z for the target). It then acts
+    # on its partner as a classical random bit instead of coherently completing the
+    # gate: stabilizers it belonged to behave as if measured without it.
+    # Its own measurement result stays random, and independent of its partners.
+    # Note: the gate itself still runs on the leaked qubit's Pauli frame, so a
+    #   partner that meets a leaked qubit once still gets the gate's own Pauli
+    #   (Z on the target, Z on the control) half the time. The configured
+    #   channel is applied on top of that.
+    # Note: passing (0.25, 0.25, 0.25) for both channels gives the same distribution
+    #   as the zero and four argument forms.
+    CZ(0.01, 0.02, 0.03, 0.04, 0, 0, 0.3, 0, 0, 0.1) 2 5
 
     # Apply Z to qubit 7 if the 3rd most recent measurement result was TRUE.
     CZ 7 rec[-3]
@@ -2252,7 +2348,19 @@ Phases the -1 eigenspace of the XX observable by i.
 
 Parens Arguments:
 
-    This instruction takes no parens arguments.
+    Zero, four or ten arguments. They only take effect in shots where one of the
+    two qubits is leaked.
+
+    Four arguments: the probabilities of leakage spreading from control to
+    target, spreading from target to control, mobility from control to target,
+    and mobility from target to control.
+
+    Ten arguments: the four above, then the disjoint Pauli probabilities
+    (px, py, pz) applied to the target when the control is leaked, then the
+    disjoint Pauli probabilities (px, py, pz) applied to the control when the
+    target is leaked.
+
+    With zero or four arguments, a leaked qubit fully depolarizes its partner.
 
 Targets:
 
@@ -2279,6 +2387,26 @@ Example:
     #   target -> control, meaning our control would be "re-leaked".
     # Note: leakage can be introduced into a circuit via the LEAKAGE channel.
     SQRT_XX(0.01, 0.02, 0.03, 0.04) 2 5
+
+    # Perform SQRT_XX 2 5 with the same leakage transport, and with a configured error
+    # on the partner of a leaked qubit instead of full depolarization. The six extra
+    # arguments are two disjoint Pauli channels (px, py, pz):
+    #  * (0.3, 0, 0): if qubit 2 (the control) is leaked, apply X to qubit 5 with
+    #    30% probability.
+    #  * (0.1, 0, 0): if qubit 5 (the target) is leaked, apply X to qubit 2 with
+    #    10% probability.
+    # In this form the leaked qubit is also dephased along the Pauli axis it
+    # contributes to the gate (X for the control, X for the target). It then acts
+    # on its partner as a classical random bit instead of coherently completing the
+    # gate: stabilizers it belonged to behave as if measured without it.
+    # Its own measurement result stays random, and independent of its partners.
+    # Note: the gate itself still runs on the leaked qubit's Pauli frame, so a
+    #   partner that meets a leaked qubit once still gets the gate's own Pauli
+    #   (X on the target, X on the control) half the time. The configured
+    #   channel is applied on top of that.
+    # Note: passing (0.25, 0.25, 0.25) for both channels gives the same distribution
+    #   as the zero and four argument forms.
+    SQRT_XX(0.01, 0.02, 0.03, 0.04, 0.3, 0, 0, 0.1, 0, 0) 2 5
 
 Stabilizer Generators:
 
@@ -2339,7 +2467,19 @@ Phases the -1 eigenspace of the XX observable by -i.
 
 Parens Arguments:
 
-    This instruction takes no parens arguments.
+    Zero, four or ten arguments. They only take effect in shots where one of the
+    two qubits is leaked.
+
+    Four arguments: the probabilities of leakage spreading from control to
+    target, spreading from target to control, mobility from control to target,
+    and mobility from target to control.
+
+    Ten arguments: the four above, then the disjoint Pauli probabilities
+    (px, py, pz) applied to the target when the control is leaked, then the
+    disjoint Pauli probabilities (px, py, pz) applied to the control when the
+    target is leaked.
+
+    With zero or four arguments, a leaked qubit fully depolarizes its partner.
 
 Targets:
 
@@ -2364,6 +2504,26 @@ Targets:
     #   target -> control, meaning our control would be "re-leaked".
     # Note: leakage can be introduced into a circuit via the LEAKAGE channel.
     SQRT_XX_DAG(0.01, 0.02, 0.03, 0.04) 2 5
+
+    # Perform SQRT_XX_DAG 2 5 with the same leakage transport, and with a configured error
+    # on the partner of a leaked qubit instead of full depolarization. The six extra
+    # arguments are two disjoint Pauli channels (px, py, pz):
+    #  * (0.3, 0, 0): if qubit 2 (the control) is leaked, apply X to qubit 5 with
+    #    30% probability.
+    #  * (0.1, 0, 0): if qubit 5 (the target) is leaked, apply X to qubit 2 with
+    #    10% probability.
+    # In this form the leaked qubit is also dephased along the Pauli axis it
+    # contributes to the gate (X for the control, X for the target). It then acts
+    # on its partner as a classical random bit instead of coherently completing the
+    # gate: stabilizers it belonged to behave as if measured without it.
+    # Its own measurement result stays random, and independent of its partners.
+    # Note: the gate itself still runs on the leaked qubit's Pauli frame, so a
+    #   partner that meets a leaked qubit once still gets the gate's own Pauli
+    #   (X on the target, X on the control) half the time. The configured
+    #   channel is applied on top of that.
+    # Note: passing (0.25, 0.25, 0.25) for both channels gives the same distribution
+    #   as the zero and four argument forms.
+    SQRT_XX_DAG(0.01, 0.02, 0.03, 0.04, 0.3, 0, 0, 0.1, 0, 0) 2 5
 
 
 Example:
@@ -3629,7 +3789,9 @@ of leakage is implemented through this channel.
 Leakage events are recorded and tracked so that the influence of leaked
 qubits on unleaked qubits across time and space can be accounted for.
 For example, if qubit 3 leaks and then a CX is performed on qubit 3 and 4,
-qubit 4 will also be fully depolarised
+qubit 4 will also be fully depolarised. Two qubit gates that transport
+leakage (CX, CY, CZ, SQRT_XX, SQRT_XX_DAG) can replace that depolarisation
+with a configured Pauli channel on qubit 4: see their ten argument form.
 
 All leakage introduced by the leakage channel is undone by reset gates.
 That is, reset returns qubits to the computational subspace.
@@ -3782,7 +3944,6 @@ Examples:
     # If 2, 3 or 5 is leaked, relax them with 2% probability
     LEAKAGE(0.02) 2 3 5
 
-
 <a name="X_ERROR"></a>
 ### The 'X_ERROR' Instruction
 
@@ -3872,6 +4033,28 @@ This gate is only meaningful if the circuit contains `LEAKAGE` and `RELAX` chann
 typically be paired with a measurement gate to reflect the way in which certain platforms can
 herald leakage during measurement.
 
+Defining leakage heralds on a qubit also means conditional error mechanisms are output in the DEM.
+For example, consider the following circuit:
+
+    LEAKAGE(0.1) 1
+    HERALD_LEAKAGE_EVENT 1
+    MZ 1
+    DETECTOR rec[-2]
+    DETECTOR rec[-1]
+
+The Z basis measurement of qubit 1 is sensitive to leakage. If leakage occurs the measurement result is random.
+That is, if the first detector is triggered (i.e. we have heralded leakage) the second detector will be triggered
+with 50% probability. This is reflected with the following DEM output:
+
+error(0.5) D0 ^ D1
+
+This statement should be read as "if D0 is on, then D1 is on with 50% probability" so interpreting this conditional DEM relies on
+knowledge of which detectors are heralding detectors and which are not.
+
+Crucially, for correct output to the DEM, the heralding gate must be placed *before* the measurement gate it should correspond to.
+This ensures the correct detectors are in scope during the DEM transform. Herald gates can also be placed freely during a circuit
+if the intention is that they should occur in a way that is fully detached from the measurement cadence itself.
+
 Parens Arguments:
 
     If no parens argument is given, the heralding readout is perfect.
@@ -3899,6 +4082,13 @@ Examples:
     # To populate a syndrome with the heralding bit during detector sampling use a DETECTOR annotation
     # that refers back to this channel
     HERALD_LEAKAGE_EVENT 0
+    DETECTOR rec[-1]
+
+    # To output heralded error mechanisms in the DEM, preceed a measurement gate with the heralding statement
+    # and define detectors on both.
+    HERALD_LEAKAGE_EVENT 0
+    MZ 0
+    DETECTOR rec[-2]
     DETECTOR rec[-1]
 
 

@@ -3926,6 +3926,174 @@ TEST(ErrorAnalyzer, heralded_leakage_errors_to_dem_transformation) {
         )DEM"), 1e-6));
 }
 
+static DetectorErrorModel leakage_dem(const char *circuit_text) {
+    return ErrorAnalyzer::circuit_to_detector_error_model(Circuit(circuit_text), true, false, false, 1, false, false);
+}
+
+TEST(ErrorAnalyzer, configured_partner_channel_of_leaked_qubit_to_dem_transformation) {
+    // A leaked control puts the configured Z error on the target, heralded by the control's herald.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1
+            RX 2
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0.3, 1, 0, 0) 1 2
+            HERALD_LEAKAGE_EVENT 1
+            MX 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.3) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // The default is to fully depolarize the target.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1
+            RX 2
+            LEAKAGE(0.1) 1
+            CZ 1 2
+            HERALD_LEAKAGE_EVENT 1
+            MX 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.5) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // A leaked target puts the second channel on the control.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1
+            RX 2
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 1, 0, 0, 0, 0, 0.3) 2 1
+            HERALD_LEAKAGE_EVENT 1
+            MX 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.3) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // A phase error on the partner is invisible to a Z basis measurement.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1 2
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0.3) 1 2
+            HERALD_LEAKAGE_EVENT 1
+            MZ 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            detector D0
+            detector D1
+        )DEM"), 1e-6));
+
+    // The channel is weighted by the chance that the qubit was already leaked at the gate, given
+    // that its herald fires. Here half of the leakage happens after the gate.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1
+            RX 2
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0) 1 2
+            LEAKAGE(0.1) 1
+            HERALD_LEAKAGE_EVENT 1
+            MX 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.15) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // The X and Y parts of a channel both flip a Z basis measurement of the partner.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1 2
+            LEAKAGE(0.1) 1
+            CX(0, 0, 0, 0, 0.1, 0.1, 0.1, 0, 0, 0) 1 2
+            HERALD_LEAKAGE_EVENT 1
+            MZ 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.2) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // Probabilities above one half are allowed: a leaked qubit can act like a qubit in |1>.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1
+            RX 2
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0.9, 0, 0, 0) 1 2
+            HERALD_LEAKAGE_EVENT 1
+            MX 2
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.9) D0 ^ D1
+        )DEM"), 1e-6));
+}
+
+TEST(ErrorAnalyzer, leaked_qubit_is_dephased_along_its_gate_axis_when_partner_channel_is_configured) {
+    // The SWAP moves qubit 1's frame onto qubit 3, so that the X basis measurement sees what the CZ
+    // did to the leaked qubit 1 itself rather than what the herald-time depolarization does.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RX 1
+            RZ 2 3
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 1 2
+            SWAP 1 3
+            HERALD_LEAKAGE_EVENT 1
+            MX 3
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.5) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // Dephasing along Z is invisible in the Z basis.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1 2 3
+            LEAKAGE(0.1) 1
+            CZ(0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 1 2
+            SWAP 1 3
+            HERALD_LEAKAGE_EVENT 1
+            MZ 3
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            detector D0
+            detector D1
+        )DEM"), 1e-6));
+
+    // The target of a CX is dephased along X.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RZ 1 2 3
+            LEAKAGE(0.1) 1
+            CX(0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 2 1
+            SWAP 1 3
+            HERALD_LEAKAGE_EVENT 1
+            MZ 3
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            error(0.5) D0 ^ D1
+        )DEM"), 1e-6));
+
+    // The default form doesn't touch the leaked qubit.
+    ASSERT_TRUE(leakage_dem(R"CIRCUIT(
+            RX 1
+            RZ 2 3
+            LEAKAGE(0.1) 1
+            CZ 1 2
+            SWAP 1 3
+            HERALD_LEAKAGE_EVENT 1
+            MX 3
+            DETECTOR rec[-1]
+            DETECTOR rec[-2]
+        )CIRCUIT").approx_equals(DetectorErrorModel(R"DEM(
+            detector D0
+            detector D1
+        )DEM"), 1e-6));
+}
+
 TEST(ErrorAnalyzer, check_heralded_dem_transform_with_periodic_loop_finding_activated) {
     const bool fold_loops = true;
     ASSERT_TRUE(ErrorAnalyzer::circuit_to_detector_error_model(
