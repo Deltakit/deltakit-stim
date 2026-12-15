@@ -47,6 +47,7 @@ FrameSimulator<W>::FrameSimulator(
       x_table(0, 0),
       z_table(0, 0),
       leakage_table(0, 0),
+      leakage_exposed_table(0, 0),
       m_record(0, 0),
       det_record(0, 0),
       obs_record(0, 0),
@@ -79,6 +80,7 @@ void FrameSimulator<W>::configure_for(
     last_correlated_error_occurred.destructive_resize(batch_size);
     sweep_table.destructive_resize(0, batch_size);
     leakage_table.destructive_resize(new_circuit_stats.num_qubits, batch_size);
+    leakage_exposed_table.destructive_resize(new_circuit_stats.num_qubits, batch_size);
 
     uint64_t num_stored_measurements = new_circuit_stats.max_lookback;
     if (storing_all_measurements) {
@@ -161,6 +163,7 @@ void FrameSimulator<W>::reset_all() {
         z_table.clear();
     }
     leakage_table.clear();
+    leakage_exposed_table.clear();
     m_record.clear();
     det_record.clear();
     obs_record.clear();
@@ -178,6 +181,7 @@ void FrameSimulator<W>::do_MX(const CircuitInstruction &inst) {
     m_record.reserve_noisy_space_for_results(inst, rng);
     for (auto t : inst.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         m_record.xor_record_reserved_result(z_table[q]);
         if (guarantee_anticommutation_via_frame_randomization) {
             x_table[q].randomize(x_table[q].num_bits_padded(), rng);
@@ -190,6 +194,7 @@ void FrameSimulator<W>::do_MY(const CircuitInstruction &inst) {
     m_record.reserve_noisy_space_for_results(inst, rng);
     for (auto t : inst.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         x_table[q] ^= z_table[q];
         m_record.xor_record_reserved_result(x_table[q]);
         if (guarantee_anticommutation_via_frame_randomization) {
@@ -204,6 +209,7 @@ void FrameSimulator<W>::do_MZ(const CircuitInstruction &inst) {
     m_record.reserve_noisy_space_for_results(inst, rng);
     for (auto t : inst.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         m_record.xor_record_reserved_result(x_table[q]);
         if (guarantee_anticommutation_via_frame_randomization) {
             z_table[q].randomize(z_table[q].num_bits_padded(), rng);
@@ -216,6 +222,7 @@ void FrameSimulator<W>::do_RL(const CircuitInstruction &inst) {
     for (auto t : inst.targets) {
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[t.data].clear();
+        leakage_exposed_table[t.data].clear();
     }
 }
 
@@ -229,6 +236,7 @@ void FrameSimulator<W>::do_RX(const CircuitInstruction &inst) {
         z_table[q].clear();
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -275,6 +283,7 @@ void FrameSimulator<W>::do_RY(const CircuitInstruction &inst) {
         x_table[q] = z_table[q];
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -288,6 +297,7 @@ void FrameSimulator<W>::do_RZ(const CircuitInstruction &inst) {
         }
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -297,6 +307,7 @@ void FrameSimulator<W>::do_MRX(const CircuitInstruction &target_data) {
     m_record.reserve_noisy_space_for_results(target_data, rng);
     for (auto t : target_data.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         m_record.xor_record_reserved_result(z_table[q]);
         z_table[q].clear();
         if (guarantee_anticommutation_via_frame_randomization) {
@@ -304,6 +315,7 @@ void FrameSimulator<W>::do_MRX(const CircuitInstruction &target_data) {
         }
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -313,6 +325,7 @@ void FrameSimulator<W>::do_MRY(const CircuitInstruction &target_data) {
     m_record.reserve_noisy_space_for_results(target_data, rng);
     for (auto t : target_data.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         x_table[q] ^= z_table[q];
         m_record.xor_record_reserved_result(x_table[q]);
         if (guarantee_anticommutation_via_frame_randomization) {
@@ -321,6 +334,7 @@ void FrameSimulator<W>::do_MRY(const CircuitInstruction &target_data) {
         x_table[q] = z_table[q];
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -330,6 +344,7 @@ void FrameSimulator<W>::do_MRZ(const CircuitInstruction &target_data) {
     m_record.reserve_noisy_space_for_results(target_data, rng);
     for (auto t : target_data.targets) {
         auto q = t.qubit_value();  // Flipping is ignored because it is accounted for in the reference sample.
+        refresh_exposed_leaked_frame(q);
         m_record.xor_record_reserved_result(x_table[q]);
         x_table[q].clear();
         if (guarantee_anticommutation_via_frame_randomization) {
@@ -337,6 +352,7 @@ void FrameSimulator<W>::do_MRZ(const CircuitInstruction &target_data) {
         }
         // Move qubit out of the leaked state across all shots - i.e. back into the computational basis
         leakage_table[q].clear();
+        leakage_exposed_table[q].clear();
     }
 }
 
@@ -465,10 +481,64 @@ void FrameSimulator<W>::single_cy(uint32_t c, uint32_t t) {
 }
 
 template <size_t W>
-void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, const float p_spread_cont_tar, const float p_spread_tar_cont,
-        const float p_mobility_cont_tar, const float p_mobility_tar_cont) {
+void FrameSimulator<W>::refresh_exposed_leaked_frame(size_t q) {
+    auto exposed = leakage_exposed_table[q];
+    if (!exposed.not_zero()) {
+        return;
+    }
+    const auto leaked = leakage_table[q];
+    uint64_t rng_buf = 0;
+    size_t buf_size = 0;
+    for (size_t i = 0; i < exposed.num_u64_padded(); ++i) {
+        uint64_t n = exposed.u64[i] & leaked.u64[i];
+        while (n) {
+            const int leakage_event = i * 64 + std::countr_zero(n);
+            if (buf_size == 0) {
+                rng_buf = rng();
+                buf_size = 64;
+            }
+            x_table[q][leakage_event] ^= (bool)(rng_buf & 1);
+            z_table[q][leakage_event] ^= (bool)(rng_buf & 2);
+            rng_buf >>= 2;
+            buf_size -= 2;
+            n &= n - 1;
+        }
+    }
+    exposed.clear();
+}
+
+template <size_t W>
+void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, const LeakageTransportArgs &leak_args) {
+    const float p_spread_cont_tar = leak_args.p_spread_cont_tar;
+    const float p_spread_tar_cont = leak_args.p_spread_tar_cont;
+    const float p_mobility_cont_tar = leak_args.p_mobility_cont_tar;
+    const float p_mobility_tar_cont = leak_args.p_mobility_tar_cont;
     const auto c_leakage_state = leakage_table[c];
     const auto t_leakage_state = leakage_table[t];
+
+    // With a custom partner channel (the 10 parens argument form), the partner of a leaked qubit gets a
+    // configured Pauli channel instead of being fully depolarized, and the leaked qubit is dephased along
+    // the Pauli axis it contributes to the gate.
+    const bool custom = leak_args.custom_partner_channel;
+    const auto &tar_xyz = leak_args.target_xyz_given_leaked_control;
+    const auto &cont_xyz = leak_args.control_xyz_given_leaked_target;
+    const double p_tar_error = custom ? tar_xyz[0] + tar_xyz[1] + tar_xyz[2] : 0;
+    const double p_cont_error = custom ? cont_xyz[0] + cont_xyz[1] + cont_xyz[2] : 0;
+    RareErrorIterator p_tar_error_skipper((float)std::min(p_tar_error, 1.0));
+    RareErrorIterator p_cont_error_skipper((float)std::min(p_cont_error, 1.0));
+    size_t tar_error_step = p_tar_error <= 0 ? SIZE_MAX : p_tar_error_skipper.next(rng);
+    size_t cont_error_step = p_cont_error <= 0 ? SIZE_MAX : p_cont_error_skipper.next(rng);
+    // Samples which Pauli (as an xz mask: X=1, Z=2, Y=3) a partner channel applies, given that it applies one.
+    auto sample_partner_pauli_xz = [&](const std::array<double, 3> &xyz, double total) -> uint8_t {
+        double u = std::uniform_real_distribution<double>(0, total)(rng);
+        if (u < xyz[0]) {
+            return 1;
+        }
+        if (u < xyz[0] + xyz[1]) {
+            return 3;
+        }
+        return 2;
+    };
 
     RareErrorIterator p_spread_cont_tar_skipper(p_spread_cont_tar);
     RareErrorIterator p_spread_tar_cont_skipper(p_spread_tar_cont);
@@ -485,6 +555,17 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
     size_t num_hits_tar_cont = 0;
     uint64_t rng_buf = 0;
     size_t buf_size = 0;
+    // Moves a qubit to the maximally mixed state in one shot. Only used with a custom partner channel.
+    auto randomize_frame = [&](uint32_t q, int shot) {
+        if (buf_size == 0) {
+            rng_buf = rng();
+            buf_size = 64;
+        }
+        x_table[q][shot] ^= (bool)(rng_buf & 1);
+        z_table[q][shot] ^= (bool)(rng_buf & 2);
+        rng_buf >>= 2;
+        buf_size -= 2;
+    };
 
     for (size_t i = 0; i < c_leakage_state.num_u64_padded(); ++i) {
         uint64_t n = c_leakage_state.u64[i];
@@ -494,20 +575,48 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
                 rng_buf = rng();
                 buf_size = 64;
             }
-            x_table[t][leakage_event] ^= (bool)(rng_buf & 1);
-            z_table[t][leakage_event] ^= (bool)(rng_buf & 2);
+            if (custom) {
+                // Dephase the leaked control along its gate axis. Its frame just acted on the target.
+                if (rng_buf & 1) {
+                    x_table[c][leakage_event] ^= (bool)(leak_args.control_axis_xz & 1);
+                    z_table[c][leakage_event] ^= (bool)(leak_args.control_axis_xz & 2);
+                }
+                leakage_exposed_table[c][leakage_event] = true;
+                // Apply the configured Pauli channel to the target.
+                if (num_hits_cont_tar == tar_error_step) {
+                    uint8_t pauli = sample_partner_pauli_xz(tar_xyz, p_tar_error);
+                    x_table[t][leakage_event] ^= (bool)(pauli & 1);
+                    z_table[t][leakage_event] ^= (bool)(pauli & 2);
+                    tar_error_step = p_tar_error_skipper.next(rng);
+                }
+            } else {
+                x_table[t][leakage_event] ^= (bool)(rng_buf & 1);
+                z_table[t][leakage_event] ^= (bool)(rng_buf & 2);
+            }
             rng_buf >>= 2;
             buf_size -= 2;
 
             // Implements leakage spreading from control to target by leaking the target at a given shot
             // given p_spread_cont_tar
             if (num_hits_cont_tar == cont_tar_spread_step) {
+                if (custom && !leakage_table[t][leakage_event]) {
+                    // Without the full depolarization of the partner, a qubit that leaks here has to be
+                    // moved to the maximally mixed state explicitly, as LEAKAGE does.
+                    randomize_frame(t, leakage_event);
+                }
                 leakage_table[t][leakage_event] = true;
                 cont_tar_spread_step = p_spread_cont_tar_skipper.next(rng);
             }
             // Implements leakage mobility from control to target iff the target is unleaked. Leaks the target
             // at a given shot and relaxes the control given p_mobility_cont_tar
             if (num_hits_cont_tar == cont_tar_mobility_step && not leakage_table[t][leakage_event]) {
+                if (custom) {
+                    // The target leaks and the control returns to the computational subspace. Both end
+                    // up maximally mixed.
+                    randomize_frame(t, leakage_event);
+                    randomize_frame(c, leakage_event);
+                    leakage_exposed_table[c][leakage_event] = false;
+                }
                 leakage_table[t][leakage_event] = true;
                 leakage_table[c][leakage_event] = false;
                 cont_tar_mobility_step = p_mobility_cont_tar_skipper.next(rng);
@@ -523,8 +632,24 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
                 rng_buf = rng();
                 buf_size = 64;
             }
-	    x_table[c][leakage_event] ^= (bool)(rng_buf & 1);
-            z_table[c][leakage_event] ^= (bool)(rng_buf & 2);
+            if (custom) {
+                // Dephase the leaked target along its gate axis. Its frame just acted on the control.
+                if (rng_buf & 1) {
+                    x_table[t][leakage_event] ^= (bool)(leak_args.target_axis_xz & 1);
+                    z_table[t][leakage_event] ^= (bool)(leak_args.target_axis_xz & 2);
+                }
+                leakage_exposed_table[t][leakage_event] = true;
+                // Apply the configured Pauli channel to the control.
+                if (num_hits_tar_cont == cont_error_step) {
+                    uint8_t pauli = sample_partner_pauli_xz(cont_xyz, p_cont_error);
+                    x_table[c][leakage_event] ^= (bool)(pauli & 1);
+                    z_table[c][leakage_event] ^= (bool)(pauli & 2);
+                    cont_error_step = p_cont_error_skipper.next(rng);
+                }
+            } else {
+                x_table[c][leakage_event] ^= (bool)(rng_buf & 1);
+                z_table[c][leakage_event] ^= (bool)(rng_buf & 2);
+            }
 
             rng_buf >>= 2;
             buf_size -= 2;
@@ -532,12 +657,20 @@ void FrameSimulator<W>::propagate_leakage(const uint32_t c, const uint32_t t, co
             // Implements leakage spreading from target to control by leaking the control at a given shot
             // given p_spread_tar_cont
             if (num_hits_tar_cont == tar_cont_spread_step) {
+                if (custom && !leakage_table[c][leakage_event]) {
+                    randomize_frame(c, leakage_event);
+                }
                 leakage_table[c][leakage_event] = true;
                 tar_cont_spread_step = p_spread_tar_cont_skipper.next(rng);
             }
             // Implements leakage mobility from target to control iff the control is unleaked. Leaks the control
             // at a given shot and relaxes the target given p_mobility_tar_cont
             if (num_hits_tar_cont == tar_cont_mobility_step && not leakage_table[c][leakage_event]) {
+                if (custom) {
+                    randomize_frame(c, leakage_event);
+                    randomize_frame(t, leakage_event);
+                    leakage_exposed_table[t][leakage_event] = false;
+                }
                 leakage_table[c][leakage_event] = true;
                 leakage_table[t][leakage_event] = false;
                 tar_cont_mobility_step = p_mobility_tar_cont_skipper.next(rng);
@@ -553,15 +686,12 @@ template <size_t W>
 void FrameSimulator<W>::do_ZCX(const CircuitInstruction &target_data) {
     const auto &targets = target_data.targets;
     assert((targets.size() & 1) == 0);
-    const float p_spread_cont_tar = target_data.args.empty() ? 0 : target_data.args[0];
-    const float p_spread_tar_cont = target_data.args.empty() ? 0 : target_data.args[1];
-    const float p_mobility_cont_tar = target_data.args.empty() ? 0 : target_data.args[2];
-    const float p_mobility_tar_cont = target_data.args.empty() ? 0 : target_data.args[3];
+    const auto leak_args = LeakageTransportArgs::from(target_data);
 
     for (size_t k = 0; k < targets.size(); k += 2) {
         single_cx(targets[k].data, targets[k + 1].data);
         if (targets[k].is_qubit_target() && targets[k + 1].is_qubit_target()) {
-	   propagate_leakage(targets[k].value(), targets[k + 1].value(), p_spread_cont_tar, p_spread_tar_cont, p_mobility_cont_tar, p_mobility_tar_cont);
+            propagate_leakage(targets[k].value(), targets[k + 1].value(), leak_args);
         }
     }
 }
@@ -570,15 +700,12 @@ template <size_t W>
 void FrameSimulator<W>::do_ZCY(const CircuitInstruction &target_data) {
     const auto &targets = target_data.targets;
     assert((targets.size() & 1) == 0);
-    const float p_spread_cont_tar = target_data.args.empty() ? 0 : target_data.args[0];
-    const float p_spread_tar_cont = target_data.args.empty() ? 0 : target_data.args[1];
-    const float p_mobility_cont_tar = target_data.args.empty() ? 0 : target_data.args[2];
-    const float p_mobility_tar_cont = target_data.args.empty() ? 0 : target_data.args[3];
+    const auto leak_args = LeakageTransportArgs::from(target_data);
     
     for (size_t k = 0; k < targets.size(); k += 2) {
         single_cy(targets[k].data, targets[k + 1].data);
         if (targets[k].is_qubit_target() && targets[k + 1].is_qubit_target()) {
-	   propagate_leakage(targets[k].value(), targets[k + 1].value(), p_spread_cont_tar, p_spread_tar_cont, p_mobility_cont_tar, p_mobility_tar_cont);
+            propagate_leakage(targets[k].value(), targets[k + 1].value(), leak_args);
         }
     }
 }
@@ -587,10 +714,7 @@ template <size_t W>
 void FrameSimulator<W>::do_ZCZ(const CircuitInstruction &target_data) {
     const auto &targets = target_data.targets;
     assert((targets.size() & 1) == 0);
-    const float p_spread_cont_tar = target_data.args.empty() ? 0 : target_data.args[0];
-    const float p_spread_tar_cont = target_data.args.empty() ? 0 : target_data.args[1];
-    const float p_mobility_cont_tar = target_data.args.empty() ? 0 : target_data.args[2];
-    const float p_mobility_tar_cont = target_data.args.empty() ? 0 : target_data.args[3];
+    const auto leak_args = LeakageTransportArgs::from(target_data);
 
     for (size_t k = 0; k < targets.size(); k += 2) {
         size_t c = targets[k].data;
@@ -615,7 +739,7 @@ void FrameSimulator<W>::do_ZCZ(const CircuitInstruction &target_data) {
         }
 
         if (targets[k].is_qubit_target() && targets[k + 1].is_qubit_target()) {
-	   propagate_leakage(targets[k].value(), targets[k + 1].value(), p_spread_cont_tar, p_spread_tar_cont, p_mobility_cont_tar, p_mobility_tar_cont);
+            propagate_leakage(targets[k].value(), targets[k + 1].value(), leak_args);
         }
     }
 }
@@ -688,10 +812,7 @@ template <size_t W>
 void FrameSimulator<W>::do_SQRT_XX(const CircuitInstruction &target_data) {
     const auto &targets = target_data.targets;
     assert((targets.size() & 1) == 0);
-    const float p_spread_cont_tar = target_data.args.empty() ? 0 : target_data.args[0];
-    const float p_spread_tar_cont = target_data.args.empty() ? 0 : target_data.args[1];
-    const float p_mobility_cont_tar = target_data.args.empty() ? 0 : target_data.args[2];
-    const float p_mobility_tar_cont = target_data.args.empty() ? 0 : target_data.args[3];
+    const auto leak_args = LeakageTransportArgs::from(target_data);
     
     for (size_t k = 0; k < targets.size(); k += 2) {
         size_t q1 = targets[k].data;
@@ -707,7 +828,7 @@ void FrameSimulator<W>::do_SQRT_XX(const CircuitInstruction &target_data) {
                 x2 ^= dz;
             });
         if (targets[k].is_qubit_target() && targets[k + 1].is_qubit_target()) {
-	   propagate_leakage(targets[k].value(), targets[k + 1].value(), p_spread_cont_tar, p_spread_tar_cont, p_mobility_cont_tar, p_mobility_tar_cont);
+            propagate_leakage(targets[k].value(), targets[k + 1].value(), leak_args);
         }
     }
 }
@@ -865,6 +986,14 @@ void FrameSimulator<W>::do_RELAX(const CircuitInstruction &target_data) {
                 const int leakage_event = i * 64 + std::countr_zero(n);
                 if (num_hits == s) {
                     leakage_table[targets[k].data][leakage_event] = false;
+                    if (leakage_exposed_table[targets[k].data][leakage_event]) {
+                        // The frame of this qubit is correlated with errors it caused on its partners.
+                        // Returning to the computational subspace forgets that.
+                        leakage_exposed_table[targets[k].data][leakage_event] = false;
+                        uint64_t r = rng();
+                        x_table[targets[k].data][leakage_event] ^= (bool)(r & 1);
+                        z_table[targets[k].data][leakage_event] ^= (bool)(r & 2);
+                    }
                     s = skipper.next(rng);
                 }
                 n &= n - 1;

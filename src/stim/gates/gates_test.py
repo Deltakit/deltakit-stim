@@ -54,6 +54,9 @@ stim.GateData {
 def test_num_parens_arguments_range():
     assert deltakit_stim.gate_data('H').num_parens_arguments_range == range(0, 1)
     assert deltakit_stim.gate_data('M').num_parens_arguments_range == range(0, 2)
+    # Leakage transport: 0, 4 or 10 arguments.
+    for gate in ['CX', 'CY', 'CZ', 'SQRT_XX', 'SQRT_XX_DAG']:
+        assert deltakit_stim.gate_data(gate).num_parens_arguments_range == range(0, 11)
 
 
 def test_is_reset():

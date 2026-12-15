@@ -51,7 +51,7 @@ To get started with deltakit-stim, an example demonstrating how deltakit-stim ha
 **How Deltakit-Stim models leakage differently:**
 
 1. **Specify where leakage occurs**: Use `LEAKAGE(p)` gates to introduce leakage, where `p` is the probability of each specified qubit leaking.
-2. **Leakage propagation through gates**: Deltakit-Stim models how two-qubit gates (CZ, CX, CY, etc.) spread leakage between qubits and introduce depolarizing errors when leaked qubits interact. Users can configure leakage spreading and transfer rates using optional gate parameters (see gate documentation for details).
+2. **Leakage propagation through gates**: Deltakit-Stim models how two-qubit gates (CZ, CX, CY, etc.) spread leakage between qubits and introduce depolarizing errors when leaked qubits interact. Users can configure leakage spreading and transfer rates, and replace the depolarizing error on the partner of a leaked qubit with a Pauli channel of their choice (for example a pure phase error), using optional gate parameters (see gate documentation for details).
 3. **Detect accumulated leakage**: `HERALD_LEAKAGE_EVENT` adds a bit to the measurement record (accessible via `rec[-...]`) indicating whether a qubit has leaked, based on the accumulated leakage from `LEAKAGE` gates and propagation through 2-qubit gates. Reset gates (R, RX etc.) clear the accumulated leakage for their target qubits.
 4. **Leakage-aware decoding**: The DEM contains heralded errors with probabilities derived from the accumulated leakage, enabling leakage-aware decoding strategies.
 

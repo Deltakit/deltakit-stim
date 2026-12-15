@@ -2010,3 +2010,67 @@ TEST(circuit, without_tags) {
         }
     )CIRCUIT"));
 }
+
+TEST(circuit, validate_leakage_transport_argument_counts) {
+    for (const auto *gate : {"CX", "CY", "CZ", "SQRT_XX", "SQRT_XX_DAG"}) {
+        std::string g = gate;
+        // 0, 4 and 10 parens arguments are accepted.
+        Circuit((g + " 0 1").c_str());
+        Circuit((g + "(0.01, 0.02, 0.03, 0.04) 0 1").c_str());
+        Circuit((g + "(0.01, 0.02, 0.03, 0.04, 0.1, 0.2, 0.3, 0, 0, 1) 0 1").c_str());
+
+        // Other counts are rejected.
+        ASSERT_THROW({ Circuit((g + "(0.01) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW({ Circuit((g + "(0.01, 0.02, 0.03, 0.04, 0.1) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW(
+            { Circuit((g + "(0.01, 0.02, 0.03, 0.04, 0.1, 0.2, 0.3) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW(
+            { Circuit((g + "(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 0 1").c_str()); }, std::invalid_argument);
+
+        // In the 10 argument form every argument is a probability.
+        ASSERT_THROW({ Circuit((g + "(0, 0, 0, 0, -0.1, 0, 0, 0, 0, 0) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW({ Circuit((g + "(0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW({ Circuit((g + "(2, 0, 0, 0, 0, 0, 0, 0, 0, 0) 0 1").c_str()); }, std::invalid_argument);
+
+        // Each partner channel is a set of disjoint probabilities.
+        ASSERT_THROW({ Circuit((g + "(0, 0, 0, 0, 0.5, 0.5, 0.5, 0, 0, 0) 0 1").c_str()); }, std::invalid_argument);
+        ASSERT_THROW({ Circuit((g + "(0, 0, 0, 0, 0, 0, 0, 0.4, 0.4, 0.4) 0 1").c_str()); }, std::invalid_argument);
+        // ... but the two channels are separate from each other.
+        Circuit((g + "(0, 0, 0, 0, 0.5, 0.25, 0.25, 0.25, 0.25, 0.5) 0 1").c_str());
+    }
+}
+
+TEST(circuit, leakage_transport_arguments_survive_printing_and_inversion) {
+    Circuit c(R"CIRCUIT(
+        CZ(0.01, 0.02, 0.03, 0.04, 0, 0, 0.3, 0, 0, 0.1) 0 1
+    )CIRCUIT");
+    ASSERT_EQ(c.str(), "CZ(0.01, 0.02, 0.03, 0.04, 0, 0, 0.3, 0, 0, 0.1) 0 1");
+    ASSERT_EQ(Circuit(c.str().c_str()), c);
+    ASSERT_EQ(c.inverse(), c);
+    ASSERT_EQ(c.without_noise(), Circuit("CZ 0 1"));
+
+    auto args = LeakageTransportArgs::from(c.operations[0]);
+    ASSERT_TRUE(args.custom_partner_channel);
+    ASSERT_FLOAT_EQ(args.p_spread_cont_tar, 0.01f);
+    ASSERT_FLOAT_EQ(args.p_spread_tar_cont, 0.02f);
+    ASSERT_FLOAT_EQ(args.p_mobility_cont_tar, 0.03f);
+    ASSERT_FLOAT_EQ(args.p_mobility_tar_cont, 0.04f);
+    ASSERT_EQ(args.target_xyz_given_leaked_control, (std::array<double, 3>{0, 0, 0.3}));
+    ASSERT_EQ(args.control_xyz_given_leaked_target, (std::array<double, 3>{0, 0, 0.1}));
+    ASSERT_EQ(args.control_axis_xz, 2);
+    ASSERT_EQ(args.target_axis_xz, 2);
+
+    auto legacy = LeakageTransportArgs::from(Circuit("CX(0.01, 0.02, 0.03, 0.04) 0 1").operations[0]);
+    ASSERT_FALSE(legacy.custom_partner_channel);
+    ASSERT_FLOAT_EQ(legacy.p_mobility_tar_cont, 0.04f);
+    ASSERT_EQ(legacy.control_axis_xz, 2);
+    ASSERT_EQ(legacy.target_axis_xz, 1);
+
+    auto bare = LeakageTransportArgs::from(Circuit("SQRT_XX 0 1").operations[0]);
+    ASSERT_FALSE(bare.custom_partner_channel);
+    ASSERT_EQ(bare.p_spread_cont_tar, 0);
+    ASSERT_EQ(bare.control_axis_xz, 1);
+    ASSERT_EQ(bare.target_axis_xz, 1);
+
+    ASSERT_THROW({ LeakageTransportArgs::from(Circuit("H 0").operations[0]); }, std::invalid_argument);
+}

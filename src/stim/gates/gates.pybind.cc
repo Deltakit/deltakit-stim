@@ -28,8 +28,8 @@ pybind11::object gate_num_parens_argument_range(const GateTypeWrapper &self_id) 
     if (self.arg_count == ARG_COUNT_SYGIL_ZERO_OR_ONE) {
         return r(2);
     }
-    if (self.arg_count == ARG_COUNT_SYGIL_ZERO_OR_FOUR) {
-        return r(5);
+    if (self.arg_count == ARG_COUNT_SYGIL_ZERO_FOUR_OR_TEN) {
+        return r(11);
     }
     if (self.arg_count == ARG_COUNT_SYGIL_ANY) {
         return r(256);

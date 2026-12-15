@@ -17,7 +17,10 @@
 #ifndef _STIM_CIRCUIT_INSTRUCTION_H
 #define _STIM_CIRCUIT_INSTRUCTION_H
 
+#include <array>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 
 #include "stim/circuit/gate_target.h"
 #include "stim/mem/span_ref.h"
@@ -153,6 +156,84 @@ struct CircuitInstruction {
 void write_tag_escaped_string_to(std::string_view tag, std::ostream &out);
 
 std::ostream &operator<<(std::ostream &out, const CircuitInstruction &op);
+
+/// The parens arguments of a gate that transports leakage (a gate with GATE_TRANSPORTS_LEAKAGE).
+///
+/// These gates take 0, 4 or 10 parens arguments:
+///
+///     GATE(p_spread_cont_tar, p_spread_tar_cont, p_mobility_cont_tar, p_mobility_tar_cont,
+///          px_tar, py_tar, pz_tar,
+///          px_cont, py_cont, pz_cont)
+///
+/// With 0 or 4 arguments, a leaked qubit fully depolarizes its partner. With 10 arguments the
+/// partner instead gets the given Pauli channel, and the leaked qubit is dephased along the
+/// Pauli axis it contributes to the gate (e.g. Z for both qubits of a CZ). The dephasing is what
+/// makes the leaked qubit act on its partner as a classical random bit rather than as a
+/// computational qubit that coherently completes the gate.
+struct LeakageTransportArgs {
+    /// Probability that a leaked control leaks the target.
+    float p_spread_cont_tar = 0;
+    /// Probability that a leaked target leaks the control.
+    float p_spread_tar_cont = 0;
+    /// Probability that a leaked control hands its leakage to an unleaked target.
+    float p_mobility_cont_tar = 0;
+    /// Probability that a leaked target hands its leakage to an unleaked control.
+    float p_mobility_tar_cont = 0;
+
+    /// False for the 0 and 4 argument forms, where the partner of a leaked qubit is fully depolarized.
+    bool custom_partner_channel = false;
+    /// Disjoint probabilities (px, py, pz) of the Pauli applied to the target when the control is leaked.
+    std::array<double, 3> target_xyz_given_leaked_control{0.25, 0.25, 0.25};
+    /// Disjoint probabilities (px, py, pz) of the Pauli applied to the control when the target is leaked.
+    std::array<double, 3> control_xyz_given_leaked_target{0.25, 0.25, 0.25};
+
+    /// The Pauli that the control contributes to the gate's interaction, as an xz mask (X=1, Z=2, Y=3).
+    uint8_t control_axis_xz = 0;
+    /// The Pauli that the target contributes to the gate's interaction, as an xz mask (X=1, Z=2, Y=3).
+    uint8_t target_axis_xz = 0;
+
+    /// Reads the leakage transport arguments of an instruction.
+    ///
+    /// Raises:
+    ///     std::invalid_argument: The instruction's gate doesn't transport leakage.
+    inline static LeakageTransportArgs from(const CircuitInstruction &inst) {
+        LeakageTransportArgs result;
+        switch (inst.gate_type) {
+            case GateType::CX:
+                result.control_axis_xz = 2;
+                result.target_axis_xz = 1;
+                break;
+            case GateType::CY:
+                result.control_axis_xz = 2;
+                result.target_axis_xz = 3;
+                break;
+            case GateType::CZ:
+                result.control_axis_xz = 2;
+                result.target_axis_xz = 2;
+                break;
+            case GateType::SQRT_XX:
+            case GateType::SQRT_XX_DAG:
+                result.control_axis_xz = 1;
+                result.target_axis_xz = 1;
+                break;
+            default:
+                throw std::invalid_argument(
+                    "Gate " + std::string(GATE_DATA[inst.gate_type].name) + " doesn't transport leakage.");
+        }
+        if (inst.args.size() >= 4) {
+            result.p_spread_cont_tar = (float)inst.args[0];
+            result.p_spread_tar_cont = (float)inst.args[1];
+            result.p_mobility_cont_tar = (float)inst.args[2];
+            result.p_mobility_tar_cont = (float)inst.args[3];
+        }
+        if (inst.args.size() >= 10) {
+            result.custom_partner_channel = true;
+            result.target_xyz_given_leaked_control = {inst.args[4], inst.args[5], inst.args[6]};
+            result.control_xyz_given_leaked_target = {inst.args[7], inst.args[8], inst.args[9]};
+        }
+        return result;
+    }
+};
 
 }  // namespace stim
 
